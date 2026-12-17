@@ -215,6 +215,8 @@ class AutoRunTests(unittest.TestCase):
             base.write(path, text.replace("confirm | target | lower | 1000 | 10",
                                           "reject | measured | lower | 1000 | 10 | 20")
                        .replace("尚未实测", "合成结果见表 3") + "表 3 同条件测得 20 毫秒。\n")
+        base.write(self.root / "timing.csv", "baseline,candidate\n1000,20\n")
+        self.append(6, "核验附件 timing.csv")
         review = self.prepare(6)
         review["goal"].update(status="measured", value=20, decision="reject", evidence="表 3 同条件测得 20 毫秒")
         review["summary"] = "目标未达，否决方案，保留问题。"
@@ -222,6 +224,13 @@ class AutoRunTests(unittest.TestCase):
         text = (self.root / "auto_run_report.md").read_text(encoding="utf-8")
         for required in ("关键结论缺少页码", "50 倍", "否决方案", "第 6 步", "独立审查"):
             self.assertIn(required, text)
+        base.write(self.root / "timing.csv", "baseline,candidate\n1000,50\n")
+        self.cli("status", expected=("rollback", 6))
+
+    def test_confirm_and_continue_phrases(self):
+        pending = self.submit(self.prepare(1), ("await_approval", 1))
+        self.cli("approve", "--approval", "确认第 1 步，继续执行，后面不用等我。",
+                 "--fingerprint", pending["fingerprint"], expected=("execute", 2))
 
 
 if __name__ == "__main__":

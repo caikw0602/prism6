@@ -80,7 +80,7 @@ def render(state):
            "合格表示完成了规定的核验与审查。方案可以被否决，研究效果须另有实测或证明。"]
     if state.get("approval"):
         a = state["approval"]
-        out += ["", f"第 1 步人工确认于 {a['time']}，版本 `{a['fingerprint'][:12]}`，意见为“{plain(a['note'])}”。"]
+        out += ["", f"第 1 步人工确认于 {a['time']}，版本 `{a['fingerprint'][:12]}`，意见为“{plain(a['note']).rstrip('。')}”。"]
     if status == "paused":
         out += ["", "阻塞与恢复条件　" + plain(state["reason"])]
     if status in ("retry", "rollback"):
@@ -125,9 +125,11 @@ def render(state):
                         "同等条件　" + plain(goal["constraints"]), "",
                         "路径与依据　" + plain(goal["rationale"]) + "　" + plain(goal["evidence"]), "",
                         "检验办法　" + plain(goal["test"])]
+                if receipt.get("evidence_files"):
+                    out += ["", "核验附件　" + "、".join(f"`{p}`" for p in receipt["evidence_files"])]
                 if n == 5:
                     for alt in goal["alternatives"]:
-                        out += ["", f"备选 {plain(alt['name'])}　{plain(alt['path'])}，风险为{plain(alt['risk'])}。"]
+                        out += ["", f"备选 {plain(alt['name'])}　{plain(alt['path']).rstrip('。')}，风险为{plain(alt['risk']).rstrip('。')}。"]
     out += ["", "## 逐轮记录", "", "退回后，以重新核验通过的版本为准。时间均为 UTC。", ""]
     for i, event in enumerate(state["history"], 1):
         revision = event.get("review", {}).get("revision", "")

@@ -54,10 +54,32 @@ def explicit_confirmation(note):
     if not isinstance(note, str):
         return False
     text = re.sub(r"\s+", "", note.casefold()).removeprefix("$prism6").strip("，。！,.!")
+    text = re.sub(r"(?:后面|之后|后续)?(?:不用|无需|不必)再?(?:等我|等我确认|逐步确认|暂停|询问我|问我)$", "", text)
+    text = re.sub(r"^第([一1])步(?:没有问题|没问题|无异议)[，,。]?(?=请?继续)", r"第\1步通过", text)
     if re.search(r"[?？]|没|否|别|不|未|待|等|停|拒|撤|取消|稍后|暂|如果|除非|再确认|先改|修改|请示|也许|吗|确认后再|之后再|请确认|若", text):
         return False
     return bool(re.fullmatch(r"ok|yes|approved|approve|好|可以", text) or re.search(
         r"批准|确认通过|同意|审核通过|^通过|^(?:我(?:已|已经)?)?确认(?:.*第?[一1]步|[，,]|$)|^第?[一1]步(?:已)?(?:通过|确认)|^继续(?:执行|第?[二2]步|自动|$)", text))
+
+
+def evidence_files(wd, n):
+    """Only include declared local artifacts within this project."""
+    report = wd / REPORTS[n][0]
+    if n < 5 or not report.is_file():
+        return [], []
+    paths, issues = [], []
+    for line in report_lines(report.read_text(encoding="utf-8")):
+        if not line.startswith("核验附件 "):
+            continue
+        name = line.removeprefix("核验附件 ").strip()
+        path = (wd / name).resolve()
+        if (Path(name).is_absolute() or not path.is_relative_to(wd)
+                or path.is_relative_to(wd / "audits") or path in (report, wd / "auto_run_report.md", wd / "state.json")
+                or not path.is_file() or not path.stat().st_size):
+            issues.append(f"核验附件须是课题内有效的原始材料，检查 {name}")
+        else:
+            paths.append(path)
+    return paths, issues
 
 
 def fingerprint(wd, n, state):
@@ -78,9 +100,17 @@ def fingerprint(wd, n, state):
         files += sorted((wd / SECOND / "cards").glob("*.md"))
     elif n == 6:
         files += [wd / REVIEW, wd / LAST / "references.bib"]
+    files += evidence_files(wd, n)[0]
     for p in files:
         h.update(str(p.relative_to(wd) if p.is_relative_to(wd) else p).encode())
-        h.update(hashlib.sha256(p.read_bytes()).digest() if p.is_file() else b"missing")
+        if p.is_file():
+            digest = hashlib.sha256()
+            with p.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            h.update(digest.digest())
+        else:
+            h.update(b"missing")
     return h.hexdigest()
 
 
@@ -118,6 +148,8 @@ def review_issues(wd, n, form, state):
             if goal["status"] in ("measured", "proven") and not any(
                     goal["evidence"] in line and line.strip() != label for line in lines):
                 issues.append("实测或证明须在报告另附可定位的原始依据，与 evidence 一致")
+            if goal["status"] == "measured" and not evidence_files(wd, n)[0]:
+                issues.append("实测须在报告用“核验附件 相对路径”登记可复核的原始结果或脱敏摘录")
             if n == 6 and [s for s in independent_lines(wd) if s.startswith("100 倍优化目标 | ")] != [label]:
                 issues.append("最终目标与独立审查的复算记录不符，须独立复核")
     if n == 6:
@@ -145,6 +177,9 @@ def independent_lines(wd):
 def material_check(wd, n, state):
     receipt = audit(wd, n, False)
     errors = receipt["issues"]
+    paths, missing = evidence_files(wd, n)
+    receipt["evidence_files"] = [str(p.relative_to(wd)) for p in paths]
+    errors.extend(missing)
     if n == 1:
         for p in REQUIRED:
             if not (wd / p).is_file() or not (wd / p).read_text(encoding="utf-8").strip():
