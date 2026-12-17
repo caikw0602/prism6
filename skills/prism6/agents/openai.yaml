@@ -1,0 +1,5 @@
+interface:
+  display_name: "Prism6 · 六棱镜"
+  short_description: "从问题起源与全文证据出发，分六步找到可检验的研究问题和验证方案"
+  brand_color: "#008DB5"
+  default_prompt: "使用 $prism6 围绕我的研究方向开展六步科研，先明确科学目标和证据标准，完成第 1 步后交给我审核。"
