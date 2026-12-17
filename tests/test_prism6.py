@@ -53,6 +53,8 @@ class EvidenceTests(unittest.TestCase):
         # Padding tests the mechanical length threshold only.
         _, _, minimum, headings = auditor.REPORTS[step]
         body = "".join(f"## {h}\n合成材料用于核验。 [Sample1880, RefND]\n" for h in headings)
+        if step >= 5:
+            body += "合成案例的 100 倍优化目标尚未实测。\n"
         write(self.reports[step], body + "\n" + "测" * minimum)
 
     def literature(self):
@@ -208,6 +210,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertFalse(auditor.audit(self.root, 6, False)["passed"])
         write(self.bib, "@misc{Sample1880, title={Synthetic}}")
         for text, ok in [("No verdict", False), ("VETO_STITCHED\nPASS", False),
+                         ("反拼凑判定 PASS\n反拼凑判定 FAIL", False),
                          ("VETO_STITCHED\nRESOLVED_SINGLE_MECHANISM", True),
                          ("RESOLVED_SINGLE_MECHANISM\nVETO_STITCHED", False)]:
             with self.subTest(verdict=text):

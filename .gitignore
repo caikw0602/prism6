@@ -13,6 +13,7 @@ prism6_projects/
 **/fulltexts/
 **/cards/
 **/audits/
+auto_run_report.md
 state.json
 *.pdf
 *.jsonl

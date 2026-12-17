@@ -184,6 +184,10 @@ def audit(wd, step, legacy):
     if info.get("cjk_chars", 0) < minimum:
         issues.append(f"第 {step} 步报告少于 {minimum} 个中文字符")
     evidence["method_sections"] = {} if legacy else check_sections(txt, sections, issues)
+    if step >= 5 and not legacy:
+        visible = "\n".join(report_lines(txt))
+        if not re.search(r"(?<![\d.])100\s*(?:倍|[xX×])", visible):
+            issues.append("主报告缺少 100 倍优化目标及判断")
 
     if step == 1:
         cutoff = now.year - 2
@@ -224,14 +228,17 @@ def audit(wd, step, legacy):
         evidence["anti_stitch_audit_exists"] = review["exists"]
         evidence["anti_stitch_doc"] = review
         body = "\n".join(line for line in report_lines(body) if not line.startswith(("    ", "\t")))
-        verdicts = re.findall(r"\b(?:VETO_STITCHED|RESOLVED_SINGLE_MECHANISM|PASS)\b", body)
+        body = body.replace("*", "").replace("`", "")
+        verdicts = re.findall(
+            r"(?m)^[ \t]*(?:反拼凑判定[ \t:：]*)?(VETO_STITCHED|RESOLVED_SINGLE_MECHANISM|PASS|FAIL)[ \t]*$",
+            body)
         evidence["anti_stitch_verdict"] = verdicts[-1] if verdicts else None
-        last_decision = next((v for v in reversed(verdicts) if v != "PASS"), None)
-        if last_decision == "VETO_STITCHED":
+        veto = body.rfind("VETO_STITCHED")
+        resolved = list(re.finditer(r"(?m)^[ \t]*(?:反拼凑判定[ \t:：]*)?RESOLVED_SINGLE_MECHANISM[ \t]*$", body))
+        evidence["unresolved_veto"] = veto >= 0 and (not resolved or resolved[-1].start() < veto)
+        if evidence["unresolved_veto"]:
             issues.append("独立审查存在尚未解决的拼凑否决")
-        if not legacy and not re.search(
-                r"(?m)^\s*(?:反拼凑判定[\s:：]*)?(?:PASS|RESOLVED_SINGLE_MECHANISM)\s*$",
-                body.replace("*", "").replace("`", "")):
+        if not legacy and evidence["anti_stitch_verdict"] not in ("PASS", "RESOLVED_SINGLE_MECHANISM"):
             issues.append("独立审查缺少单独一行的反拼凑通过判定")
         bib = folder / "references.bib"
         if not legacy and (not bib.is_file() or not bib.read_text(encoding="utf-8").strip()):
